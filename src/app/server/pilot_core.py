@@ -498,8 +498,10 @@ class PilotController:
 
     def _load_settings(self):
         saved = load_json(self.settings_file, {})
+        if not isinstance(saved, dict):
+            saved = {}
         self.effects = {}
-        saved_effects = saved.get('effects') if isinstance(saved, dict) else None
+        saved_effects = saved.get('effects')
         if isinstance(saved_effects, dict):
             for led, effect in saved_effects.items():
                 if led in self.leds and effect in VALID_EFFECTS:
@@ -507,8 +509,21 @@ class PilotController:
         settings = {}
         for led in self.leds:
             base = dict(DEFAULT_SETTINGS.get(led, {'color': list(WHITE), 'brightness': 255}))
-            if led in saved:
-                base.update(saved[led])
+            overrides = saved.get(led)
+            if isinstance(overrides, dict):
+                base.update(overrides)
+                color = base.get('color')
+                if (not isinstance(color, list) or len(color) != 3
+                        or any(type(channel) is not int or not 0 <= channel <= 255
+                               for channel in color)):
+                    base['color'] = list(DEFAULT_SETTINGS.get(led, {'color': WHITE})['color'])
+                brightness = base.get('brightness')
+                if type(brightness) is not int or not 0 <= brightness <= 255:
+                    base['brightness'] = DEFAULT_SETTINGS.get(led, {'brightness': 255})['brightness']
+                for key, default in (('breath_t_on', BREATH_ON_MS),
+                                     ('breath_t_off', BREATH_OFF_MS)):
+                    if key in base and (type(base[key]) is not int or base[key] < 0):
+                        base[key] = default
             settings[led] = base
         return settings
 
@@ -565,8 +580,8 @@ class PilotController:
                     saved = {}
                 saved.update(self.settings)
                 saved['effects'] = dict(self.effects)
-                save_json(self.settings_file, saved)
-                self._settings_dirty = False
+                if save_json(self.settings_file, saved):
+                    self._settings_dirty = False
 
     def get_settings(self, led):
         return dict(self.settings.get(led, DEFAULT_SETTINGS.get(led, {
@@ -920,6 +935,8 @@ class PilotController:
         hardware_modes = hardware_modes or {}
         with self._lock:
             saved = load_json(self.state_file, {})
+            if not isinstance(saved, dict):
+                saved = {}
             self._disk_map = detect_disks(self.ata_map, self._merged_hctl_map(), self.disk_count)
             self._net_iface = detect_net_iface()
             self._net_ifaces = list_net_ifaces()
@@ -1119,17 +1136,28 @@ class PilotController:
         # R1: probe hardware OUTSIDE the lock — detect_disks spawns an lsblk
         # subprocess (5s timeout); holding the lock across it would block
         # every UI mutation (set_color/set_mode/...) while it hangs.
-        old_map = dict(self._disk_map)
         disk_map = detect_disks(self.ata_map, self._merged_hctl_map(), self.disk_count)
         net_iface = detect_net_iface()
         net_ifaces = list_net_ifaces()
         with self._lock:
+            old_map = dict(self._disk_map)
+            old_presence = dict(self.presence)
             self._disk_map = disk_map
             self._net_iface = net_iface
             self._net_ifaces = net_ifaces
             self._update_presence()
             self._rescan_count += 1
             print(f'Hotplug remap #{self._rescan_count}: {old_map} -> {self._disk_map}, net={self._net_iface}')
+
+            # Reset the activity baseline on a slot mapping/presence change.
+            for slot in range(1, self.disk_count + 1):
+                led = f'disk{slot}'
+                if (old_map.get(slot) != disk_map.get(slot)
+                        or old_presence.get(led) != self.presence.get(led)):
+                    self._prev_disk_io.pop(slot, None)
+                    self._last_disk_check.pop(slot, None)
+                    if led in self.leds:
+                        self.activity[led] = False
 
             for led in self.leds:
                 mode = self.modes.get(led, 'auto')
@@ -1414,7 +1442,9 @@ class PilotController:
                 changed = True
             self.presence[led] = True
             io = read_disk_io(f'/sys/block/{dev}/stat')
-            prev = self._prev_disk_io.get(slot, 0)
+            # First observation is a baseline, not activity accumulated
+            # since the block device was created.
+            prev = self._prev_disk_io.get(slot, io)
             delta = io - prev if io >= prev else 0
             active = delta >= ACTIVITY_IO_THRESHOLD
             self._prev_disk_io[slot] = io
