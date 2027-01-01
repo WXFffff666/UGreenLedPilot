@@ -1,5 +1,7 @@
 # UGreenLedPilot
 
+[正式 v2.3.2 产物复验与复跑说明](docs/RELEASE-AUDIT-2027-01-01.md)
+
 绿联 **DXP4800 Plus** 专用机箱 LED 控制应用，面向飞牛 fnOS。
 
 基于 [miskcoo/ugreen_leds_controller](https://github.com/miskcoo/ugreen_leds_controller) 的 `ugreen_leds_cli` 驱动，所有硬件操作均通过该 CLI 完成，无其他控制路径。
