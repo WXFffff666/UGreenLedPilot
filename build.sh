@@ -1,5 +1,6 @@
 #!/bin/bash
 set -e
+set -o pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="${PROJECT_DIR}/src"
@@ -53,6 +54,7 @@ echo ""
 echo "[2/3] Building fpk package..."
 
 cd "${APP_DIR}"
+mkdir -p wizard
 if "${FNPACK}" build 2>&1 | tail -5; then
     echo "  Package built successfully"
 else

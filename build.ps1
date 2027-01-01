@@ -49,6 +49,7 @@ cp ugreen_leds_cli /output/
 
 # Step 3: fnpack build
 Write-Host "`n[3/4] Building fpk package..."
+New-Item -ItemType Directory -Path (Join-Path $AppDir 'wizard') -Force | Out-Null
 Push-Location $AppDir
 & $FnpackBin build
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw 'fnpack build failed' }

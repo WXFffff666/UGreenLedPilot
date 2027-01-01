@@ -815,6 +815,9 @@ class TestEffectPriorityMatrix(_PilotTestCase):
         ctrl.run.reset_mock()
         with patch('pilot_core.disk_present', return_value=True), \
                 patch('pilot_core.read_disk_io', side_effect=[100, 500]):
+            # The first observation seeds the counter; only a later delta
+            # should enter activity mode, with the user effect still dominant.
+            self.assertFalse(ctrl._check_disks())
             self.assertTrue(ctrl._check_disks())
         self.assertTrue(ctrl.activity['disk1'])
         ctrl.run.assert_called_once_with(
@@ -830,6 +833,9 @@ class TestEffectPriorityMatrix(_PilotTestCase):
         ctrl.run.reset_mock()
         with patch('pilot_core.disk_present', return_value=True), \
                 patch('pilot_core.read_disk_io', side_effect=[100, 500]):
+            # The first observation seeds the counter; only a later delta
+            # should enter activity mode, with the user effect still dominant.
+            self.assertFalse(ctrl._check_disks())
             self.assertTrue(ctrl._check_disks())
         self.assertTrue(ctrl.activity['disk1'])
         ctrl.run.assert_called_once_with(
